@@ -126,6 +126,28 @@ dialog .df{padding:12px 18px;border-top:1px solid var(--b);display:flex;gap:8px;
   #print td.n,#print th.n{text-align:right}
   #print .pb{page-break-after:always}
   #print .head{display:flex;justify-content:space-between;border-bottom:.6mm solid #000;margin-bottom:4mm;padding-bottom:2mm}
+  /* scheda ricetta (1.5.7) */
+  #print .scheda{font:10.5pt/1.4 Arial,Helvetica,sans-serif;color:#111}
+  html{background:#fff!important}
+  #print .scheda td.n,#print .scheda th.n{text-align:right}
+  #print .scheda h2{page-break-after:avoid;break-after:avoid}
+  #print .scheda .sh-top{display:flex;justify-content:space-between;font-size:8pt;color:#777;margin-bottom:5mm}
+  #print .scheda h1{text-align:center;color:#7a4b23;font-size:22pt;margin:0 0 1mm}
+  #print .scheda .sub{text-align:center;color:#666;font-size:9.5pt;margin:0 0 6mm}
+  #print .scheda h2{color:#7a4b23;font-size:12.5pt;margin:5mm 0 2mm}
+  #print .scheda table{border-collapse:collapse;width:100%;font-size:10.5pt}
+  #print .scheda td,#print .scheda th{border-bottom:.25mm solid #e6ddd0;padding:1.8mm 2mm;vertical-align:top;text-align:left}
+  #print .scheda th{font-size:8.5pt;color:#777;font-weight:normal}
+  #print .scheda .ing td:first-child{width:52%}
+  #print .scheda td.q,#print .scheda th.q{font-weight:bold;width:18%}
+  #print .scheda td.nt{font-size:9pt;color:#444}
+  #print .scheda .tot td{font-weight:bold}
+  #print .scheda .passi td{padding:2mm 2mm;border-bottom:.25mm solid #e6ddd0;page-break-inside:avoid}
+  #print .scheda .passi td.nr{width:7mm;font-weight:bold}
+  #print .scheda ul.note{margin:0;padding-left:4mm}
+  #print .scheda ul.note li{margin:0 0 1.2mm}
+  #print .scheda .mano{margin-top:6mm;font-size:9.5pt;display:flex;gap:2mm}
+  #print .scheda .mano span{flex:1;border-bottom:.25mm solid #333}
 }
 
 /* Modifiche nelle Etichette (1.5.5) */

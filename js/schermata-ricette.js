@@ -20,7 +20,7 @@ function vRicette(){
   </div><div>${sel?(EDIT&&EDIT.id===sel.id?ricEdit():ricView(sel)):'<div class="card"><p class="mut">Scegli una ricetta dall\'elenco.</p></div>'}</div></div>`;
 }
 let MOLT={d:null,kg:null,tp:null,tc:null}; // simulazione nella scheda: dosi, kg finali, minuti (non salvati)
-const qty=(q,un)=>q==null?'':un==='pz'?fmt(q,1)+' pz':q>=1?fmt(q,2)+(un==='l'?' l':' kg'):fmt(q*1000,0)+(un==='l'?' ml':' g');
+const qty=(q,un)=>q==null?'':un==='pz'?fmt(q,1)+' pz':q>=1?fmt(q,2)+(un==='l'?' l':' kg'):fmt(q*1000,q<0.01?1:0)+(un==='l'?' ml':' g');
 const perEtto=v=>v==null?null:v/10;
 function ricView(r){
   const sim=MOLT.d!=null||MOLT.kg!=null||MOLT.tp!=null||MOLT.tc!=null;
