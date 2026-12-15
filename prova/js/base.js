@@ -52,4 +52,8 @@ function idb(){ return IDB.db||(IDB.db=new Promise((res,rej)=>{ const r=indexedD
 async function kvGet(k){ const db=await idb(); return new Promise((res,rej)=>{ const r=db.transaction('kv').objectStore('kv').get(k); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }
 async function kvSet(k,v){ const db=await idb(); return new Promise((res,rej)=>{ const t=db.transaction('kv','readwrite'); t.objectStore('kv').put(v,k); t.oncomplete=()=>res(); t.onerror=()=>rej(t.error); }); }
 async function kvDel(k){ const db=await idb(); return new Promise((res,rej)=>{ const t=db.transaction('kv','readwrite'); t.objectStore('kv').delete(k); t.oncomplete=()=>res(); t.onerror=()=>rej(t.error); }); }
+// PROVA: legge in SOLA LETTURA l'accesso della versione vera di questo computer (chiave cifrata ed eventuale "ricorda"),
+// così la prova si apre senza reinserire chiave GitHub e password. In prova GitHub resta in sola lettura (gh() blocca le scritture).
+function idbVero(){ return IDB.vero||(IDB.vero=new Promise((res,rej)=>{ const r=indexedDB.open('cucina-magiostra',1); r.onupgradeneeded=()=>r.result.createObjectStore('kv'); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); })); }
+async function kvGetVero(k){ if(!PROVA) return null; try{ const db=await idbVero(); return await new Promise((res,rej)=>{ const r=db.transaction('kv').objectStore('kv').get(k); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }catch(e){ return null; } }
 
