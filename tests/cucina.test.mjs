@@ -209,6 +209,36 @@ test('impronta del food cost invariata (protegge dalle modifiche involontarie)',
   assert.deepEqual(impronta, JSON.parse(await readFile(file, 'utf8')));
 });
 
+test('allergeni: proposta dagli ingredienti, dalle basi e conferma', async (t) => {
+  // dalla 1.6.0: finché la versione normale non è promossa questo test vale solo per la prova
+  if (!(await app.pagina.evaluate(() => typeof allerScan === 'function'))) return t.skip('versione senza allergeni');
+  const r = await app.pagina.evaluate(() => {
+    const salva = JSON.stringify(S);
+    // parole e frasi escluse: "latte di soia" = soia ma non latte; "noce moscata" non è frutta a guscio
+    const t1 = [...allerScan('Latte di soia, farina 0, noce moscata, vino bianco, pangrattato')].sort();
+    getI('i-olio').composizione = 'olio di girasole, senape'; // composto con senape
+    const base = allerAuto(getR('r-base'));
+    const comp = allerAuto(getR('r-composta')); // usa la base (non confermata) + uova
+    const dubbiBase = comp.dubbi.some((d) => d.includes('Impasto base'));
+    // confermata la base, la ricetta che la usa prende i suoi allergeni confermati
+    getR('r-base').allergeniK = ['senape', 'sesamo']; getR('r-base').allergeniOk = 1;
+    const comp2 = [...allerAuto(getR('r-composta')).k].sort();
+    const testo = allerTesto(getR('r-base')), testoNo = allerTesto(getR('r-vuota'));
+    // pulizia: chiavi sconosciute e doppioni tolti
+    const pul = sanitize({ ricette: [{ id: 'r-x', nome: 'X', allergeniK: ['soia', 'soia', 'veleno'], allergeniOk: 5 }], parametri: { allergeniLab: ['glutine', 'boh'] } });
+    S = sanitize(JSON.parse(salva)); reindex();
+    return { t1, base: [...base.k], comp: [...comp.k].sort(), dubbiBase, comp2, testo, testoNo, pulK: pul.ricette[0].allergeniK, pulOk: pul.ricette[0].allergeniOk, lab: pul.parametri.allergeniLab };
+  });
+  assert.deepEqual(r.t1, ['glutine', 'soia', 'solfiti']);
+  assert.deepEqual(r.base, ['senape']);
+  assert.deepEqual(r.comp, ['senape', 'uova']);
+  assert.ok(r.dubbiBase, 'segnala la base con allergeni non confermati');
+  assert.deepEqual(r.comp2, ['senape', 'sesamo', 'uova']);
+  assert.equal(r.testo, 'Senape, Sesamo');
+  assert.equal(r.testoNo, 'da confermare');
+  assert.deepEqual(r.pulK, ['soia']); assert.equal(r.pulOk, 5); assert.deepEqual(r.lab, ['glutine']);
+});
+
 test('nessun errore JavaScript o di sicurezza (CSP) durante i test', () => {
   assert.deepEqual(app.errori, []);
 });

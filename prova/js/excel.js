@@ -42,7 +42,7 @@ async function buildXlsx(){
     const ws=wb.addWorksheet(name);
     ws.getCell('A1').value=r.nome; ws.getCell('A1').font=T;
     ws.getCell('H1').value={text:'← Prodotti',hyperlink:"#'Prodotti'!A1"};
-    ws.getCell('A2').value='Categoria'; ws.getCell('B2').value=r.categoria; ws.getCell('D2').value='Allergeni'; ws.getCell('E2').value=r.allergeni||null;
+    ws.getCell('A2').value='Categoria'; ws.getCell('B2').value=r.categoria; ws.getCell('D2').value='Allergeni'; ws.getCell('E2').value=allerTesto(r);
     ws.getCell('A3').value='Unità'; ws.getCell('B3').value=r.unita||null; ws.getCell('D3').value='Note'; ws.getCell('E3').value=r.note||null;
     ws.getCell('A5').value='📖  RICETTA'; ws.getCell('A5').font={bold:true};
     ws.getCell('B6').value='Moltiplicatore dosi'; ws.getCell('D6').value=1; ws.getCell('D6').fill=Y; ws.getCell('E6').value='oppure kg finali voluti:'; ws.getCell('G6').fill=Y;
