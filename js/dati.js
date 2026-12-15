@@ -7,9 +7,11 @@ let ETI=null;      // archivio etichette (sola lettura salvo azioni esplicite)
 let TAB='quadro', SEL=null, EDIT=null, Q='', FILT={};
 let dirty=false, syncing=false, pending=false, lastSync=null;
 
-function emptyData(){ return {version:1,updatedAt:0,parametri:{costoOrario:18,energiaOra:5,affittoMese:400,settimaneMese:4,giorniSettimana:5,oreGiorno:6,quotaAffitto:.5,iva:.1,ricaricoDef:.7,packagingDef:.5,altriFissiMese:230,note:{},updatedAt:0},ingredienti:[],packaging:[],ricette:[],archivio:[],stagionalita:[],mappaFatture:[],importati:[],fornitori:[],etiNoRic:[]}; }
+function emptyData(){ return {version:1,updatedAt:0,parametri:{costoOrario:18,energiaOra:5,affittoMese:400,settimaneMese:4,giorniSettimana:5,oreGiorno:6,quotaAffitto:.5,iva:.1,ricaricoDef:.7,packagingDef:.5,altriFissiMese:230,note:{},allergeniLab:[],updatedAt:0},ingredienti:[],packaging:[],ricette:[],archivio:[],stagionalita:[],mappaFatture:[],importati:[],fornitori:[],etiNoRic:[]}; }
 
 /* ===================== PULIZIA DATI ===================== */
+// chiavi dei 14 allergeni (stesse di allergeni.js e dell'app Etichette): servono qui perché dati.js è caricato prima
+const AL_KEYS=['glutine','crostacei','uova','pesce','arachidi','soia','latte','guscio','sedano','senape','sesamo','solfiti','lupini','molluschi'];
 const str=(v,max=4000)=>String(v??'').slice(0,max);
 const nn=(v,min=-1e9,max=1e9)=>{ const n=num(v); return n==null?null:Math.min(max,Math.max(min,n)); };
 const okid=(v,p)=>ID_OK.test(String(v||''))?String(v):uid(p);
@@ -18,12 +20,13 @@ function sanitize(D){
   const P=D.parametri||{}; const po=o.parametri;
   for(const k of ['costoOrario','energiaOra','affittoMese','settimaneMese','giorniSettimana','oreGiorno','quotaAffitto','iva','ricaricoDef','packagingDef','altriFissiMese']){ const v=nn(P[k],0,100000); if(v!=null) po[k]=v; }
   po.note={}; if(P.note&&typeof P.note==='object') for(const k in P.note) if(/^[a-zA-Z]{1,30}$/.test(k)) po.note[k]=str(P.note[k],1500);
+  po.allergeniLab=(Array.isArray(P.allergeniLab)?P.allergeniLab:[]).filter((k,j,a)=>AL_KEYS.includes(k)&&a.indexOf(k)===j);
   po.updatedAt=nn(P.updatedAt,0)||0;
   o.ingredienti=(Array.isArray(D.ingredienti)?D.ingredienti:[]).slice(0,3000).map(i=>({id:okid(i.id,'i-'),nome:str(i.nome,120).trim(),fornitore:str(i.fornitore,80),prezzo:nn(i.prezzo,0,1e6),formato:nn(i.formato,0,1e5),unita:['kg','l','pz'].includes(i.unita)?i.unita:'kg',pesoPezzo:nn(i.pesoPezzo,0,1000),note:str(i.note,1500),fornitoreFisso:!!i.fornitoreFisso,surgelato:!!i.surgelato,nomeEtichetta:str(i.nomeEtichetta,120).trim(),composizione:str(i.composizione,2000).trim(),
     storico:(Array.isArray(i.storico)?i.storico:[]).slice(-60).map(s=>({data:str(s.data,20),prezzoUnit:nn(s.prezzoUnit,0,1e6),prima:nn(s.prima,0,1e6),fornitore:str(s.fornitore,80),fattura:str(s.fattura,40),voce:str(s.voce,200)})),
     updatedAt:nn(i.updatedAt,0)||0,deleted:!!i.deleted})).filter(i=>i.nome);
   o.packaging=(Array.isArray(D.packaging)?D.packaging:[]).slice(0,300).map(p=>({id:okid(p.id,'p-'),nome:str(p.nome,120),fornitore:str(p.fornitore,80),prezzo:nn(p.prezzo,0,1e6),pezzi:nn(p.pezzi,0,1e6)||1,updatedAt:nn(p.updatedAt,0)||0,deleted:!!p.deleted})).filter(p=>p.nome);
-  o.ricette=(Array.isArray(D.ricette)?D.ricette:[]).slice(0,3000).map(r=>({id:okid(r.id,'r-'),nome:str(r.nome,140).trim(),foglio:str(r.foglio,40),categoria:str(r.categoria,60),unita:str(r.unita,80),allergeni:str(r.allergeni,300),note:str(r.note,2000),
+  o.ricette=(Array.isArray(D.ricette)?D.ricette:[]).slice(0,3000).map(r=>({id:okid(r.id,'r-'),nome:str(r.nome,140).trim(),foglio:str(r.foglio,40),categoria:str(r.categoria,60),unita:str(r.unita,80),allergeni:str(r.allergeni,300),allergeniK:(Array.isArray(r.allergeniK)?r.allergeniK:[]).filter((k,j,a)=>AL_KEYS.includes(k)&&a.indexOf(k)===j),allergeniOk:nn(r.allergeniOk,0,9e15)||0,note:str(r.note,2000),
     righe:(Array.isArray(r.righe)?r.righe:[]).slice(0,60).map(x=>({ing:x.ing&&ID_OK.test(x.ing)?x.ing:null,ric:x.ric&&ID_OK.test(x.ric)?x.ric:null,nome:str(x.nome,120),dose:nn(x.dose,0,10000),doseTesto:str(x.doseTesto,40),flag:str(x.flag,20)})),
     procedimento:str(r.procedimento,20000),lotto:nn(r.lotto,0,10000),tProd:nn(r.tProd,0,100000),tCott:nn(r.tCott,0,100000),perdita:nn(r.perdita,0,.99),ricarico:nn(r.ricarico,0,100),confezione:nn(r.confezione,0,100000),
     vendita:r.vendita==='pezzo'||r.vendita==='kg'?r.vendita:(/pz|porzione/.test(String(r.unitaBanco||''))?'pezzo':'kg'),packaging:r.packaging&&ID_OK.test(r.packaging)?r.packaging:'',pezziPack:nn(r.pezziPack,0,1000),prezzoBanco:nn(r.prezzoBanco,0,10000),unitaBanco:str(r.unitaBanco,20),etichetta:r.etichetta&&ID_OK.test(r.etichetta)?r.etichetta:'',

@@ -8,15 +8,18 @@ function failDelay(){ const f=+(localStorage.getItem(PFX+'cuc_fail')||0); return
 
 const RICORDA_GG=30; let RICORDATO=false;
 async function ricordaSalva(){ if($('#rem')&&$('#rem').checked){ await kvSet('ricorda',{key:KEY,scade:now()+RICORDA_GG*864e5}); RICORDATO=true; } }
-async function ricordaApri(vault){ // apertura senza password con la chiave conservata (non esportabile) di questo computer
-  const r=await kvGet('ricorda'); if(!r||!r.key||!(r.scade>now())){ if(r) await kvDel('ricorda'); return false; }
-  try{ CFG=await unseal(r.key,vault.box); KEY=r.key; }catch(e){ await kvDel('ricorda'); CFG=null; return false; }
+async function ricordaApri(vault,prestato){ // prestato = "ricorda" della versione vera (solo in prova): non si cancella mai da qui
+  const p=prestato!==undefined, r=p?prestato:await kvGet('ricorda'); if(!r||!r.key||!(r.scade>now())){ if(r&&!p) await kvDel('ricorda'); return false; }
+  try{ CFG=await unseal(r.key,vault.box); KEY=r.key; }catch(e){ if(!p) await kvDel('ricorda'); CFG=null; return false; }
   RICORDATO=true; const c=await kvGet('cache');
   try{ S=c?sanitize(await unseal(KEY,c)):emptyData(); }catch(e){ S=emptyData(); }
   reindex(); await start(); return true;
 }
 async function showLock(){
-  const vault=await kvGet('vault');
+  let vault=await kvGet('vault');
+  // prova: si entra con l'accesso della versione vera (stessa chiave, stessa password; se è "ricordata" niente password)
+  const vero=PROVA?await kvGetVero('vault'):null;
+  if(vero){ vault=vero; if(await ricordaApri(vero,(await kvGetVero('ricorda'))||null)) return; }
   if(vault&&await ricordaApri(vault)) return;
   const box=$('#lockbox');
   if(!vault){
@@ -30,7 +33,7 @@ async function showLock(){
     <div class="row"><button class="b p" data-act="setup">Collega e apri</button></div><div id="lmsg"></div>`;
     $('#pw1').focus();
   } else {
-    box.innerHTML=`<img src="icons/icon-192.png" alt=""><h2>Cucina La Magiostra</h2><p class="mut small">App protetta. Inserisci la password.</p>
+    box.innerHTML=`<img src="icons/icon-192.png" alt=""><h2>Cucina La Magiostra</h2><p class="mut small">App protetta. Inserisci la password.${vero?' <b>Versione di prova: è la stessa password della versione vera</b>, la chiave GitHub non serve. Se lì hai scelto "Ricorda questo computer", la prova si apre da sola.':''}</p>
     <label class="f">Password<input class="i" id="pw" type="password" autocomplete="current-password"></label>
     <label class="row small" style="margin-top:10px;gap:8px;align-items:flex-start"><input type="checkbox" id="rem"> <span><b>Ricorda questo computer per ${RICORDA_GG} giorni</b>: non chiede più la password. Solo sul tuo computer personale, protetto dal suo accesso (Touch ID / password del Mac). Mai sui PC del negozio.</span></label>
     <div class="row"><button class="b p" data-act="unlock">Apri</button></div><div id="lmsg"></div>
@@ -64,7 +67,7 @@ async function doUnlock(){
   if(d&&now()-last<d*1000) return lmsg(`Troppi tentativi: riprova tra ${Math.ceil((d*1000-(now()-last))/1000)} secondi.`);
   const pw=$('#pw').value; if(!pw) return;
   lmsg('Apro…','good');
-  const v=await kvGet('vault');
+  const v=(PROVA&&await kvGetVero('vault'))||await kvGet('vault');
   try{
     const k=await deriveKey(pw,unb64(v.salt),v.iter);
     CFG=await unseal(k,v.box); KEY=k;

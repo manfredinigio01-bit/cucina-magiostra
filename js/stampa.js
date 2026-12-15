@@ -58,7 +58,7 @@ function schedaRicetta(r,c,tipo){
       <tr class="tot"><td>Costo di produzione</td><td class="q">${eur(c.ckg)}/kg</td></tr><tr><td>Prezzo al kg (ricarico ${pct(c.ric)} + IVA)</td><td class="q">${eur(c.pkg)}/kg · ${eur(perEtto(c.pkg))}/etto</td></tr>
       ${c.aPezzo?`<tr><td>Pezzo da ${fmt(r.confezione,0)||'–'} g: prezzo / margine</td><td class="q">${eur(c.pconf)} / ${eur(c.marg)}</td></tr>`:''}<tr><td>Prezzo ipotetico con ricarico ${pct(S.parametri.ricaricoDef)}</td><td class="q">${c.banco?eur(c.banco.ipo)+(c.banco.u==='kg'?'/kg':' al pezzo'):eur(c.ckg!=null?c.ckg*(1+S.parametri.ricaricoDef)*(1+S.parametri.iva):null)+'/kg'}</td></tr><tr><td>Prezzo al banco</td><td class="q">${esc(banco(r))}</td></tr>${c.banco?`<tr><td>Margine reale al banco (senza IVA)</td><td class="q">${eur(c.banco.marg)}${c.banco.u==='kg'?'/kg':' al pezzo'} · ${pct(c.banco.margPct)} del prezzo · ricarico reale ${pct(c.banco.ric)}</td></tr>`:''}</table>`;
   const note=String(r.note||'').split(/\n+/).map(t=>t.trim()).filter(Boolean);
-  if(r.allergeni||note.length) h+=`<h2>Note</h2><ul class="note">${r.allergeni?`<li><b>Allergeni:</b> ${esc(r.allergeni)}</li>`:''}${note.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`;
+  h+=`<h2>Note</h2><ul class="note"><li><b>Allergeni:</b> ${esc(allerTesto(r))}</li>${note.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`;
   h+=`<p class="mano">Note di produzione: <span></span></p></div>`;
   return h;
 }

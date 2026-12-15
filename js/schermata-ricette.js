@@ -63,6 +63,8 @@ function ricView(r){
       <tr><td>Peso ingredienti sul costo</td><td class="n">${pct(c.pesoIng)}</td><td>Peso manodopera sul costo</td><td class="n">${pct(c.pesoMan)}</td></tr>
     </table></div>
     ${usedAsBase(r.id).length?`<p class="small">Usata come base in: ${usedAsBase(r.id).map(x=>esc(x.nome)).join(', ')}</p>`:''}
+    <h3>Allergeni</h3>
+    ${allerBox(r)}
     <h3>Etichetta</h3>
     ${etiBox(r,et,c)}
   </div>`;

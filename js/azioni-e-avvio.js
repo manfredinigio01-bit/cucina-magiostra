@@ -1,7 +1,7 @@
 'use strict';
 /* ===================== AZIONI ===================== */
 function scrollEdit(){ const e=document.querySelector('[data-e=nome]'); if(e){ e.scrollIntoView({behavior:'smooth',block:'center'}); e.focus({preventScroll:true}); } }
-function newRecipe(){ return {id:uid('r-'),nome:'',foglio:'',categoria:'',unita:'',allergeni:'',note:'',righe:[{ing:null,ric:null,nome:'',dose:null,doseTesto:'',flag:''}],procedimento:'',vendita:'kg',lotto:1,tProd:null,tCott:null,perdita:null,ricarico:null,confezione:null,packaging:'',pezziPack:null,prezzoBanco:null,unitaBanco:'',etichetta:'',inProdotti:true,updatedAt:0,deleted:false,_new:true}; }
+function newRecipe(){ return {id:uid('r-'),nome:'',foglio:'',categoria:'',unita:'',allergeni:'',allergeniK:[],allergeniOk:0,note:'',righe:[{ing:null,ric:null,nome:'',dose:null,doseTesto:'',flag:''}],procedimento:'',vendita:'kg',lotto:1,tProd:null,tCott:null,perdita:null,ricarico:null,confezione:null,packaging:'',pezziPack:null,prezzoBanco:null,unitaBanco:'',etichetta:'',inProdotti:true,updatedAt:0,deleted:false,_new:true}; }
 function readEdit(){
   const r=EDIT; if(!r) return;
   document.querySelectorAll('[data-e]').forEach(e=>r[e.dataset.e]=e.value);
@@ -55,9 +55,12 @@ document.addEventListener('click',async e=>{
     case 'salvaric': return saveRecipe();
     case 'addriga': readEdit(); EDIT.righe.push({ing:null,ric:null,nome:'',dose:null,doseTesto:'',flag:''}); render(); { const ins=document.querySelectorAll('[data-f="nome"]'); ins[ins.length-1]?.focus(); } return;
     case 'delriga': readEdit(); EDIT.righe.splice(+arg,1); return render();
-    case 'duplica': { const r=JSON.parse(JSON.stringify(getR(SEL))); r.id=uid('r-'); r.nome=r.nome+' (copia)'; r.foglio=''; r.etichetta=''; r._new=true; EDIT=r; SEL=r.id; render(); return scrollEdit(); }
+    case 'duplica': { const r=JSON.parse(JSON.stringify(getR(SEL))); r.id=uid('r-'); r.nome=r.nome+' (copia)'; r.foglio=''; r.etichetta=''; r.allergeniOk=0; r._new=true; EDIT=r; SEL=r.id; render(); return scrollEdit(); }
     case 'eliminaric': { const r=getR(SEL); const ub=usedAsBase(r.id); if(!confirm((ub.length?'Attenzione: è usata come base in '+ub.map(x=>x.nome).join(', ')+' (perderanno questo costo).\n\n':'')+'Eliminare "'+r.nome+'"? Resta nello storico dell\'archivio online.')) return; r.deleted=true; touch(r); SEL=null; commit(); return render(); }
     case 'stampa': return stampa(arg);
+    case 'allerdlg': return allerDlg();
+    case 'allerok': return allerOk();
+    case 'salvalab': return allerLabSalva();
     case 'simreset': MOLT={d:null,kg:null,tp:null,tc:null}; return render();
     case 'simsalva': { const r=getR(SEL); const c=calc(r,{dosi:MOLT.d,kgVoluti:MOLT.kg,tProd:MOLT.tp,tCott:MOLT.tc}); if(!confirm(`Salvo come lotto standard ${fmt(c.dosi,3)} dosi con ${fmt(c.tP,0)} minuti di lavoro e ${fmt(c.tC,0)} di cottura?`)) return; r.lotto=+c.dosi.toFixed(3); r.tProd=c.tP; r.tCott=c.tC; touch(r); MOLT={d:null,kg:null,tp:null,tc:null}; commit(); render(); return toast('Lotto standard aggiornato'); }
     case 'nuovoing': return ingDialog(null);
