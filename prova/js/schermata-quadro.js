@@ -76,6 +76,7 @@ function vQuadro(){
    ${MB.length?`<div class="scroll" style="max-height:460px"><table class="t"><tr><th>Prodotto</th><th class="n hm">Costo pieno</th><th class="n hm">Ipotetico ${pct(rif)}</th><th class="n">Banco</th><th class="n">Margine (senza IVA)</th><th class="n">% sul prezzo</th><th class="n hm">Ricarico reale</th></tr>
    ${MB.map(([r,c])=>{ const b=c.banco, u=b.u==='kg'?'/kg':'/pz', cl=b.marg<0?'r':b.ric<rif-0.05?'w':'ok'; return `<tr data-ric="${r.id}" style="cursor:pointer"><td>${esc(r.nome)}</td><td class="n hm">${eur(b.costo)}${u}</td><td class="n hm">${eur(b.ipo)}${u}</td><td class="n">${esc(banco(r))}</td><td class="n"><span class="chip ${cl}">${eur(b.marg)}${u}</span></td><td class="n">${pct(b.margPct)}</td><td class="n hm">${pct(b.ric)}</td></tr>`}).join('')}</table></div>`:'<p class="mut">Nessun prodotto con food cost completo e prezzo al banco.</p>'}
    <p class="small mut">Dal margine più basso. Costo pieno = ingredienti + lavoro + energia + affitto e fissi della cucina (a pezzo anche il packaging). Margine = prezzo al banco senza IVA − costo pieno. Ipotetico = costo pieno + ricarico ${pct(rif)} + IVA.${noMB?` ${noMB} prodotti hanno un prezzo al banco ma non compaiono: food cost incompleto, unità mancante o pezzatura mancante.`:''}</p></div>
+  ${datiQuadroCard()}
   ${allerQuadroCard()}
   ${etiQuadroCard()}
   <div class="grid2">
