@@ -69,8 +69,13 @@ async function parseXlsx(u8,name){
     }); });
   if(!found) IMP.note.push(name+': non ci sono righe con descrizione e prezzo (probabilmente è l\'elenco fatture con i soli totali). Per i prezzi servono gli XML.');
 }
+// voce senza numero di lotto ("L.105", "LOTTO 22"): ogni fattura Sobrino ha un lotto diverso
+function voceKey(v){ return String(v).toUpperCase().replace(/\bL(?:OTTO)?\.?\s*[A-Z]?\d+[A-Z0-9\/-]*\b/g,' ').replace(/\s+/g,' ').trim(); }
+// fattura a peso (KG) o a volume (LT): il prezzo netto è già al kg / al litro, il formato è sempre 1
+const umPeso=um=>/^(KG|KGM|KILOGRAMMI|KILO|CHILOGRAMMI?)$/.test(String(um||'').toUpperCase());
+const umVol=um=>/^(LT|L|LTR|LITRI)$/.test(String(um||'').toUpperCase());
 function guessFormato(voce,um){
-  if(/^(KG|KGM|KILOGRAMMI|KILO)$/.test(um)) return {f:1,u:'kg'}; if(/^(LT|L|LITRI)$/.test(um)) return {f:1,u:'l'};
+  if(umPeso(um)) return {f:1,u:'kg'}; if(umVol(um)) return {f:1,u:'l'};
   const s=voce.toUpperCase().replace(',','.');
   let mult=1; const mm=/(\d+)\s*[X×]\s*\d/.exec(s); if(mm) mult=+mm[1];
   const m=/(\d+(?:\.\d+)?)\s*(KG|GR|G|LT|L|ML|CL)\b/.exec(s);
@@ -91,8 +96,9 @@ function fornMatch(raw){
 function fornNome(raw){ const f=fornMatch(raw); if(f) return f.nome; const w=norm(raw).replace(SOC,' ').trim().split(/\s+/).slice(0,3).join(' '); return w.replace(/\b\w/g,c=>c.toUpperCase())||raw; }
 function fornRegola(raw){ const f=fornMatch(raw); return f?f.regola:'misto'; }
 function suggest(voce,forn){
-  const key=voce.toUpperCase(), fn=fornNome(forn);
-  const ms=S.mappaFatture.filter(x=>x.voce.toUpperCase()===key);
+  const key=voce.toUpperCase(), kl=voceKey(voce), fn=fornNome(forn);
+  let ms=S.mappaFatture.filter(x=>x.voce.toUpperCase()===key);
+  if(!ms.length&&kl!==key) ms=S.mappaFatture.filter(x=>voceKey(x.voce)===kl);
   const m=ms.find(x=>x.fornitore===fn)||ms[0];
   if(m&&m.negozio) return {negozio:true,sure:true};
   if(m&&m.ing&&getI(m.ing)&&!getI(m.ing).deleted) return {ing:m.ing,sure:true,formato:m.formato};
@@ -108,7 +114,10 @@ function prepInvoice(){
   for(const r of IMP.righe){
     r.forn=fornNome(r.fornitore); r.regola=fornRegola(r.fornitore);
     const s=suggest(r.voce,r.fornitore); r.ing=s.ing||null; r.sure=!!s.sure; r.weak=!!s.weak; r.why='';
-    const g=guessFormato(r.voce,r.um); r.formato=s.formato||(g?g.f:null); r.unitaNuovo=g?g.u:'kg';
+    const g=guessFormato(r.voce,r.um); r.unitaNuovo=g?g.u:'kg';
+    // a peso/volume il netto è già al kg o al litro: il formato ricordato (es. sacco da 5 kg) NON va usato, altrimenti il prezzo verrebbe diviso due volte
+    const ii=s.ing&&getI(s.ing); const alKg=(umPeso(r.um)||umVol(r.um))&&(!ii||ii.unita==='kg'||ii.unita==='l');
+    r.formato=alKg?1:(s.formato||(g?g.f:null));
     r.key=(r.fornitore+'|'+r.numero+'|'+r.voce).slice(0,200);
     r.nuovo=nomeDaVoce(r.voce);
     // dove va: cucina / negozio / da decidere
@@ -153,8 +162,8 @@ function impView(){
   ${P.length?propView():''}`;
 }
 function remember(r,patch){
-  const mk=r.voce.toUpperCase(); let ex=S.mappaFatture.find(m=>m.voce.toUpperCase()===mk&&m.fornitore===r.forn);
-  if(!ex){ ex={voce:r.voce,fornitore:r.forn,ing:null,formato:null,negozio:false,updatedAt:0}; S.mappaFatture.push(ex); }
+  const mk=voceKey(r.voce); let ex=S.mappaFatture.find(m=>voceKey(m.voce)===mk&&m.fornitore===r.forn);
+  if(!ex){ ex={voce:mk,fornitore:r.forn,ing:null,formato:null,negozio:false,updatedAt:0}; S.mappaFatture.push(ex); }
   Object.assign(ex,patch); touch(ex);
 }
 function applyInvoice(){

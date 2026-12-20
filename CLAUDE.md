@@ -118,3 +118,8 @@ Fatture FatturaPA .xml/.p7m/.zip (prezzo netto = PrezzoTotale/Quantita; TD04/TD0
 - Richiesta di Giovanni: app più moderne nello stile di lamagiostra.it, senza perdere funzioni. Solo CSS, in fondo a `stile.css` (blocco "NUOVA GRAFICA"), tutto dentro `@media screen`: stampa, PDF ed etichette (`.lbl`) non cambiano. Nessuna riga di JavaScript toccata (a parte la versione).
 - Fondo crema #faf7f1, titoli Georgia, schede arrotondate 18 px, pulsanti 12 px, menu a pillole. Da 1000 px il menu diventa una colonna fissa a sinistra (240 px, `body:has(>header.app:not(.hidden)){padding-left:240px}`); sotto resta in alto.
 - Colori: Cucina terracotta #9a4a2a, Etichette verde #25553a (era #5f7a50), Preventivi ardesia #3b5566 (era #2d4b6e). theme-color #f6f2ea.
+
+## Fatture a peso e numeri di lotto (1.7.2, PROVA 20/12/2026)
+- Errore trovato confrontando 201 fatture vere: con unità di misura a peso/volume (KG, KGM, CHILOGRAMM, LT) il netto è già al kg, ma `prepInvoice` usava il formato ricordato nella `mappaFatture` (es. sacco 5 kg) e divideva di nuovo (miglio 2,75 → 0,55 €/kg; borlotti, seitan, basmati uguale). Ora con UM a peso/volume e ingrediente in kg/l il formato è sempre 1.
+- `voceKey()` toglie il numero di lotto ("L.105", "LOTTO 22") dalla descrizione: le farine Mulino Sobrino si abbinano da sole; la `mappaFatture` salva la voce senza lotto.
+- Verifica: le 3003 righe delle fatture 16/09–19/12 passate da `prepInvoice` (script fuori da git): prezzi a peso identici ai prezzi controllati a mano, prima 0,55 €/kg per il miglio.
