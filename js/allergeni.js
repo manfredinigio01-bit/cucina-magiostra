@@ -23,14 +23,16 @@ const ALLERGENI=[
  {k:'molluschi',n:'Molluschi',w:['molluschi','cozze','vongole','calamari','calamaro','polpo','seppia','seppie','ostriche']}
 ];
 const AL_K=ALLERGENI.map(a=>a.k), AL_N=Object.fromEntries(ALLERGENI.map(a=>[a.k,a.n]));
-const AL_ESCL=['latte di cocco','latte di riso','latte di soia','latte di mandorla','latte di mandorle','latte di avena','latte di nocciola','latte di nocciole','latte di anacardi','latte vegetale','latte di canapa','latte di miglio','latte di farro','burro di cacao','burro di karité','burro di arachidi','burro di mandorle','burro vegetale','burro di cocco','burro di nocciole','panna vegetale','panna di soia','panna di cocco','panna di riso','panna di avena','panna di mandorle','formaggio vegetale','formaggio vegano','formaggi vegetali','yogurt di soia','yogurt vegetale','yogurt di cocco','noce moscata','noce di cocco','noci di cocco','semola di riso','semola di mais','grano saraceno','farina di grano saraceno','burro di anacardi'];
+const AL_ESCL=['latte di cocco','latte di riso','latte di soia','latte di mandorla','latte di mandorle','latte di avena','latte di nocciola','latte di nocciole','latte di anacardi','latte vegetale','latte di canapa','latte di miglio','latte di farro','burro di cacao','burro di karité','burro di arachidi','burro di mandorle','burro vegetale','burro di cocco','burro di nocciole','panna vegetale','panna di soia','panna di cocco','panna di riso','panna di avena','panna di mandorle','formaggio vegetale','formaggio vegano','formaggi vegetali','yogurt di soia','yogurt vegetale','yogurt di cocco','noce moscata','noce di cocco','noci di cocco','semola di riso','semola di mais','grano saraceno','farina di grano saraceno','burro di anacardi','burro di karitè','burro di karite','yogurt di anacardi','yogurt di soya','latte di soya','crema di soia','crema di soya'];
 const AL_W2K={}; ALLERGENI.forEach(a=>a.w.forEach(w=>AL_W2K[w]=a.k));
 const reEscA=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const AL_RE=new RegExp('(?<!\\p{L})('+Object.keys(AL_W2K).sort((a,b)=>b.length-a.length).map(reEscA).join('|')+')(?!\\p{L})','giu');
 const AL_RE_ESC=new RegExp('(?<!\\p{L})('+AL_ESCL.map(reEscA).join('|')+')(?!\\p{L})','giu');
 // chiavi degli allergeni trovati in un testo (le frasi escluse proteggono solo la loro prima parola: "latte di soia" → soia sì, latte no)
+// le tracce dichiarate dai fornitori ("può contenere…", "tracce di…") non sono ingredienti: vanno nella nota tracce
+const AL_RE_TRACCE=/(?:^|[\s,;.(\-–])(?:pu[oò]'?|potrebbe)\s+contenere\b[^.;)]*|(?:^|[\s,;.(\-–])(?:eventuali\s+|possibili\s+)?tracce\s+di\b[^.;)]*/giu;
 function allerScan(t){
-  const s=String(t||'').replace(/\*/g,''), out=new Set(), prot=[]; let m;
+  const s=String(t||'').replace(/\*/g,'').replace(AL_RE_TRACCE,' '), out=new Set(), prot=[]; let m;
   AL_RE_ESC.lastIndex=0; while((m=AL_RE_ESC.exec(s))){ const ph=m[1].toLowerCase(); const fw=ph.startsWith('farina di grano saraceno')?'farina di grano':ph.startsWith('grano saraceno')?'grano':ph.split(' ')[0]; prot.push([m.index,m.index+fw.length]); }
   AL_RE.lastIndex=0; while((m=AL_RE.exec(s))){ const a=m.index,b=a+m[1].length; if(prot.some(([x,y])=>a<y&&b>x)) continue; out.add(AL_W2K[m[1].toLowerCase()]); }
   return out;
@@ -104,6 +106,23 @@ function allerQuadroCard(){
    ${cam.length?`<p class="small"><b>Da ricontrollare</b> (dagli ingredienti risulta un allergene in più): ${li(cam)}</p>`:''}
    ${no.length?`<details><summary class="small">Da confermare (apri la ricetta → Allergeni → Controlla e conferma)</summary><p class="small">${li(no)}</p></details>`:''}
    <p class="small mut">Allergeni presenti in laboratorio (per la nota sulle tracce): ${lab.length?esc(allerNomi(lab)):'<b>non ancora indicati</b>'} · <button class="b sm" data-tab="impostazioni">Cambia in Impostazioni</button></p></div>`;
+}
+// Quadro: controllo dei dati che non tornano tra ricette ed etichette (da tenere a zero)
+function datiQuadroCard(){
+  const R=ricette().filter(r=>r.inProdotti!==false||ricette().some(x=>x.righe.some(y=>y.ric===r.id)));
+  const meno=[];
+  if(typeof ETI!=='undefined'&&ETI) R.filter(r=>r.etichetta&&r.allergeniOk).forEach(r=>{ const p=ETI.prodotti.find(x=>x.id===r.etichetta&&!x.deleted); if(!p) return;
+    const f=allerScan(p.ingredienti), m=(r.allergeniK||[]).filter(k=>!f.has(k)); if(m.length) meno.push([r,p,m]); });
+  const mano=R.filter(r=>r.righe.some(x=>x.nome&&!x.ing&&!x.ric));
+  const usati=new Set(); R.forEach(r=>r.righe.forEach(x=>{ if(x.ing) usati.add(x.ing); }));
+  const comp=ings().filter(i=>usati.has(i.id)&&!i.composizione&&COMPOSTI_PROB.test(((i.nomeEtichetta||i.nome)||'').toLowerCase()+' '));
+  const chipR=r=>`<span class="chip g" data-ric="${r.id}" style="cursor:pointer">${esc(r.nome)}</span>`;
+  const n=meno.length+mano.length+comp.length;
+  return `<div class="card"><h2>Controllo dei dati ${n?`<span class="chip r">${n} da sistemare</span>`:'<span class="chip ok">tutto a posto</span>'}</h2>
+   ${meno.length?`<p class="small"><b>Etichette che dicono meno della ricetta</b> (allergene confermato nella ricetta ma non nel testo dell'etichetta): ${meno.map(([r,p,m])=>`${chipR(r)} <span class="small">manca ${esc(allerNomi(m))} in "${esc(p.nome)}"</span>`).join(' · ')}</p>`:''}
+   ${mano.length?`<p class="small"><b>Righe scritte a mano</b> (non portano costi né allergeni): ${mano.map(r=>chipR(r)+' <span class="small mut">'+esc(r.righe.filter(x=>x.nome&&!x.ing&&!x.ric).map(x=>x.nome).join(', '))+'</span>').join(' · ')}</p>`:''}
+   ${comp.length?`<p class="small"><b>Prodotti comprati senza ingredienti della confezione</b>: ${comp.map(i=>`<span class="chip g" data-ing="${i.id}" style="cursor:pointer">${esc(i.nome)}</span>`).join(' ')}</p>`:''}
+   <p class="small mut">Le righe scritte a mano lasciate così per scelta (es. erbe e semi in piccole quantità) restano in elenco come promemoria.</p></div>`;
 }
 function allerLabCard(){
   const lab=S.parametri.allergeniLab||[];
