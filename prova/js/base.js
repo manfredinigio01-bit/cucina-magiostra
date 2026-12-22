@@ -11,7 +11,7 @@ if(PROVA){ // ben riconoscibile e non installabile come app
   document.querySelector('link[rel="manifest"]')?.remove();
   document.body.insertAdjacentHTML('afterbegin','<div id="provabar" style="background:#ffd54a;color:#3a2a00;padding:6px 20px;font-weight:600;font-size:13px;text-align:center">VERSIONE DI PROVA — dati separati da quelli veri; GitHub si legge ma non si modifica. Per il lavoro vero usa la versione normale.</div>');
 }
-const APP_VERSION='1.7.2';
+const APP_VERSION='1.7.3';
 const DEF_REPO='manfredinigio01-bit/magiostra-cucina-dati';
 const ETI_REPO='manfredinigio01-bit/etichette-magiostra-dati';
 const DATA_FILE='ricettario.json';
@@ -26,6 +26,14 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const now=()=>Date.now();
 const uid=p=>p+now().toString(36)+Math.random().toString(36).slice(2,6);
 const num=v=>{ if(v===''||v==null) return null; const n=typeof v==='number'?v:parseFloat(String(v).replace(',','.')); return Number.isFinite(n)?n:null; };
+// Dose scritta a mano in una ricetta. Solo un numero (0,25) o un peso (200 g, 50 ml) diventa una quantità:
+// "2 spicchi" o "1 cucchiaio" resta testo, altrimenti verrebbe letto come 2 kg e 1 kg.
+function leggiDose(v,unita){
+  const t=String(v??'').trim(); if(/^\d*[.,]?\d+$|^\d+[.,]$/.test(t)) return num(t);
+  const m=t.match(/^(\d*[.,]?\d+)\s*(kg|hg|gr|g|l|dl|cl|ml)\.?$/i); if(!m||(unita!=='kg'&&unita!=='l')) return null;
+  const u=m[2].toLowerCase(), peso=/g/.test(u); if(peso!==(unita==='kg')) return null;
+  return +(num(m[1])*{kg:1,hg:.1,gr:.001,g:.001,l:1,dl:.1,cl:.01,ml:.001}[u]).toFixed(6);
+}
 const eur=v=>v==null||!Number.isFinite(v)?'–':v.toLocaleString('it-IT',{style:'currency',currency:'EUR',minimumFractionDigits:2,maximumFractionDigits:2});
 const banco=r=>r.prezzoBanco==null?'–':r.prezzoBanco.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+(r.unitaBanco||'€');
 const eur3=v=>v==null||!Number.isFinite(v)?'–':v.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:3})+' €';

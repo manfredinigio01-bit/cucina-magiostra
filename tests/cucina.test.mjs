@@ -239,6 +239,29 @@ test('allergeni: proposta dagli ingredienti, dalle basi e conferma', async (t) =
   assert.deepEqual(r.pulK, ['soia']); assert.equal(r.pulOk, 5); assert.deepEqual(r.lab, ['glutine']);
 });
 
+test('dosi scritte a mano: "2 spicchi" non diventa 2 kg, "200 g" diventa 0,2', async (t) => {
+  if (!await app.pagina.evaluate(() => typeof leggiDose === 'function')) return t.skip('arriva con la 1.7.3');
+  const r = await app.pagina.evaluate(() => [['2 spicchi', 'kg'], ['1 cucchiaio', 'kg'], ['1-2 cucchiai', 'l'], ['100-200 g', 'kg'], ['q.b.', 'kg'], ['', 'kg'],
+    ['0,25', 'kg'], ['1.5', 'kg'], ['3', 'pz'], ['200 g', 'kg'], ['50ml', 'l'], ['2 kg', 'kg'], ['200 g', 'l'], ['200 g', 'pz']].map(([v, u]) => leggiDose(v, u)));
+  assert.deepEqual(r, [null, null, null, null, null, null, 0.25, 1.5, 3, 0.2, 0.05, 2, null, null]);
+});
+
+test('salvare una ricetta conserva le dosi scritte a parole e avvisa sulle dosi fuori misura', async (t) => {
+  if (!await app.pagina.evaluate(() => typeof leggiDose === 'function')) return t.skip('arriva con la 1.7.3');
+  const r = await app.pagina.evaluate(() => {
+    const prima = JSON.stringify(S.ricette);
+    const ing = S.ingredienti.find((i) => !i.deleted && i.unita === 'kg');
+    const riga = (nome, dose, doseTesto = '', id = null) => ({ ing: id, ric: null, nome, dose, doseTesto, flag: '' });
+    const x = Object.assign(newRecipe(), { nome: 'Crema inventata', righe: [riga(ing.nome, 0.3, '', ing.id), riga(ing.nome, null, '2 spicchi', ing.id)] });
+    EDIT = x; const box = document.createElement('div'); box.innerHTML = ricEdit(); document.body.append(box); readEdit(); box.remove(); EDIT = null;
+    const righe = x.righe.map((y) => [y.dose, y.doseTesto]);
+    const strane = (d) => dosiStrane({ righe: [riga('Base', 0.3), riga('Aglio', d)] }).length;
+    S.ricette = JSON.parse(prima);
+    return { righe, alto: strane(2), peperoni: dosiStrane({ righe: [riga('Base', 0.3), riga('Peperoni', 1)] }).length, giusto: strane(0.01) };
+  });
+  assert.deepEqual(r, { righe: [[0.3, ''], [null, '2 spicchi']], alto: 1, peperoni: 0, giusto: 0 });
+});
+
 test('nessun errore JavaScript o di sicurezza (CSP) durante i test', () => {
   assert.deepEqual(app.errori, []);
 });
