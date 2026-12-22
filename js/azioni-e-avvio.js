@@ -7,13 +7,22 @@ function readEdit(){
   document.querySelectorAll('[data-e]').forEach(e=>r[e.dataset.e]=e.value);
   document.querySelectorAll('[data-n]').forEach(e=>r[e.dataset.n]=num(e.value));
   document.querySelectorAll('[data-p]').forEach(e=>{ const v=num(e.value); r[e.dataset.p]=v==null?null:v/100; });
-  document.querySelectorAll('[data-row]').forEach(e=>{ const x=r.righe[+e.dataset.row]; if(!x) return; if(e.dataset.f==='nome'){ let v=e.value.trim(); x.ric=null; x.ing=null; if(v.startsWith(BASE)){ const bn=v.slice(BASE.length).trim().toLowerCase(); const br=ricette().find(q=>q.nome.toLowerCase()===bn&&q.id!==r.id); if(br){ x.ric=br.id; v=br.nome; } } if(!x.ric){ const i=INAME.get(v.toLowerCase()); x.ing=i?i.id:null; } x.nome=v; } else { const v=num(e.value); x.dose=v; x.doseTesto=v==null?e.value.trim():''; } });
+  document.querySelectorAll('[data-row]').forEach(e=>{ const x=r.righe[+e.dataset.row]; if(!x) return; if(e.dataset.f==='nome'){ let v=e.value.trim(); x.ric=null; x.ing=null; if(v.startsWith(BASE)){ const bn=v.slice(BASE.length).trim().toLowerCase(); const br=ricette().find(q=>q.nome.toLowerCase()===bn&&q.id!==r.id); if(br){ x.ric=br.id; v=br.nome; } } if(!x.ric){ const i=INAME.get(v.toLowerCase()); x.ing=i?i.id:null; } x.nome=v; } else { const i=x.ing?getI(x.ing):null, v=leggiDose(e.value,x.ric?'kg':i?i.unita:''); x.dose=v; x.doseTesto=v==null?e.value.trim():''; } });
+}
+// Aglio, sale, spezie e lieviti oltre il 5% del peso della ricetta: quasi sempre è un errore di unità (grammi o spicchi scritti come kg).
+const DOSE_PICCOLA=/^(aglio|sale|pepe|peperoncino|bicarbonato|cremor|lievito(?! alimentare)|agar ?agar|curcuma|curry|cumino|coriandolo|cannella|noce moscata|paprika|zenzero|zafferano|chiodi|cardamomo|garam|vaniglia|origano|alloro|maggiorana|lavanda)( |$)/;
+function dosiStrane(r){
+  const kg=x=>{ const i=x.ing?getI(x.ing):null; return x.dose*(i&&i.unita==='pz'?(i.pesoPezzo||0):1); };
+  const con=r.righe.filter(x=>x.nome&&x.dose>0), piccola=x=>!x.ric&&DOSE_PICCOLA.test(norm(x.nome)), tot=con.reduce((a,x)=>a+kg(x),0);
+  if(con.every(piccola)) return [];
+  return con.filter(x=>piccola(x)&&kg(x)>tot*.05).map(x=>`${x.nome}: ${fmt(kg(x),4)} kg su ${fmt(tot)} kg in tutto`);
 }
 function saveRecipe(){
   readEdit(); const r=EDIT; r.nome=r.nome.trim(); if(!r.nome) return alert('Scrivi il nome della ricetta.');
   if(ricette().some(x=>x.id!==r.id&&x.nome.toLowerCase()===r.nome.toLowerCase())) return alert('Esiste già una ricetta con questo nome.');
   const miss=r.righe.filter(x=>x.nome&&!x.ing&&!x.ric).map(x=>x.nome);
   if(miss.length&&!confirm('Questi ingredienti non sono nell\'elenco e non avranno un costo:\n'+miss.join(', ')+'\n\nSalvo lo stesso?')) return;
+  const strane=dosiStrane(r); if(strane.length&&!confirm('Controlla queste dosi, sembrano troppo alte:\n'+strane.join('\n')+'\n\nLe dosi vanno in kg (10 g = 0,01) oppure scritte come "10 g".\n\nSalvo lo stesso?')) return;
   r.righe=r.righe.filter(x=>x.nome||x.dose!=null);
   const isNew=r._new; delete r._new; touch(r);
   if(isNew) S.ricette.push(r); else { const k=S.ricette.findIndex(x=>x.id===r.id); S.ricette[k]=r; }
