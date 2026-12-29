@@ -58,6 +58,9 @@ function allerAuto(r,stack){
   if(et) add(allerScan(et.ingredienti),'etichetta "'+et.nome+'"');
   return {k,da,dubbi:[...dubbi]};
 }
+// ricetta confermata: allergeni che ora risultano dagli ingredienti ma non c'erano alla conferma.
+// r.allergeniNo = proposti dall'app e NON spuntati da Giovanni quando ha confermato: già valutati, non si ripete l'avviso.
+const allerNuovi=(r,a)=>[...(a||allerAuto(r)).k].filter(k=>!(r.allergeniK||[]).includes(k)&&!(r.allergeniNo||[]).includes(k));
 const allerOrd=ks=>AL_K.filter(k=>ks.includes(k));
 const allerNomi=ks=>allerOrd(ks||[]).map(k=>AL_N[k]).join(', ');
 // testo per stampe ed Excel: confermati (o "da confermare") + nota
@@ -68,7 +71,7 @@ function allerTesto(r){
 function allerBox(r){
   const a=allerAuto(r), conf=!!r.allergeniOk, K=r.allergeniK||[];
   const chips=ks=>ks.length?allerOrd(ks).map(k=>`<span class="chip al">${esc(AL_N[k])}</span>`).join(' '):'<span class="mut small">nessuno</span>';
-  const nuovi=conf?[...a.k].filter(k=>!K.includes(k)):[];
+  const nuovi=conf?allerNuovi(r,a):[];
   const fonti=[...a.k].length?`<p class="small mut">Trovati dall'app: ${allerOrd([...a.k]).map(k=>`<b>${esc(AL_N[k])}</b> (${[...a.da[k]].map(esc).join(', ')})`).join(' · ')}</p>`:'';
   return `<div class="alerbox ${conf?'':'da'}">
    ${conf?`<p style="margin:0 0 4px">${chips(K)} <span class="small ok">✓ confermati il ${esc(dIT(r.allergeniOk))}</span></p>`
@@ -91,6 +94,7 @@ function allerDlg(){
 function allerOk(){
   const r=getR(SEL); if(!r) return closeDlg();
   r.allergeniK=AL_K.filter(k=>document.querySelector(`[data-alk="${k}"]`)?.checked);
+  r.allergeniNo=[...allerAuto(r).k].filter(k=>!r.allergeniK.includes(k));
   r.allergeni=str(($('#alnota')||{}).value||'',300).trim(); r.allergeniOk=now(); touch(r); commit(); closeDlg(); render();
   toast('Allergeni confermati: '+(r.allergeniK.length?allerNomi(r.allergeniK):'nessuno'));
 }
@@ -98,7 +102,7 @@ function allerOk(){
 function allerQuadroCard(){
   const R=ricette().filter(r=>r.inProdotti!==false&&!/^(basi|composte)/i.test(r.categoria||'')||ricette().some(x=>x.righe.some(y=>y.ric===r.id)));
   const ok=R.filter(r=>r.allergeniOk), no=R.filter(r=>!r.allergeniOk);
-  const cam=ok.filter(r=>{ const a=allerAuto(r); return [...a.k].some(k=>!(r.allergeniK||[]).includes(k)); });
+  const cam=ok.filter(r=>allerNuovi(r).length);
   const lab=S.parametri.allergeniLab||[];
   const li=l=>l.slice(0,60).map(r=>`<span class="chip g" data-ric="${r.id}" style="cursor:pointer">${esc(r.nome)}</span>`).join(' ')+(l.length>60?' …':'');
   return `<div class="card"><h2>Allergeni</h2>

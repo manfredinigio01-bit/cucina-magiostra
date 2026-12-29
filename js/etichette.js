@@ -114,7 +114,7 @@ function etiQuadroCard(){
 }
 async function etiWrite(r){
   const E=etiTesto(r), txt=E.txt;
-  const ex=r.etichetta?ETI.prodotti.find(p=>p.id===r.etichetta):null;
+  const ex=r.etichetta?ETI.prodotti.find(p=>p.id===r.etichetta&&!p.deleted):null;
   if(!ex&&!txt) return alert('Questa ricetta non ha ancora ingredienti: inseriscili prima di creare l\'etichetta.');
   dialog(ex?'Aggiorna etichetta':'Nuova etichetta',`<p class="small">Testo ingredienti in ordine di peso decrescente, preso dalla ricetta. I semilavorati (ricette base) e gli ingredienti composti (quelli con la lista ingredienti, es. margarina) sono già scritti con i loro ingredienti tra parentesi. I surgelati hanno l'asterisco: la nota "*Ingrediente surgelato." la aggiunge l'app etichette. Gli allergeni li evidenzia l'app etichette.</p>
    ${E.warn.length?`<div class="warn small">Forse composti ma senza lista ingredienti: <b>${E.warn.map(esc).join(', ')}</b>. Aggiungila in "Ingredienti e prezzi" (apri l'ingrediente, campo "Ingredienti di questo prodotto"), poi rigenera il testo.</div>`:''}
@@ -129,10 +129,10 @@ async function etiSave(r){
   const repo=CFG.etiRepo||ETI_REPO;
   for(let k=0;k<4;k++){
     const {data,sha}=await ghReadJSON(repo,'archivio.json'); if(!data) return alert('Archivio etichette vuoto o non raggiungibile.');
-    let p=r.etichetta?data.prodotti.find(x=>x.id===r.etichetta):null;
+    let p=r.etichetta?data.prodotti.find(x=>x.id===r.etichetta&&!x.deleted):null;
     const t=now();
     if(p){ if(p.fonte==='cucina'&&ing!==p.ingredienti){ p.fonte=''; } p.nome=nome; p.ingredienti=ing; p.updatedAt=Math.max(t,(p.updatedAt||0)+1); p.ingAt=p.updatedAt; p.updatedBy='App Cucina'; }
-    else { const id='cuc'+t.toString(36); const auto=ing===etiTesto(r).txt; p={id,updatedAt:t,ingAt:t,fonte:auto?'cucina':'',ricetta:auto?r.id:'',updatedBy:'App Cucina',nome,sottotitolo:'',ingredienti:ing,tracce:[],tracceExtra:'',conservazione:'cs1',diciture:'',tipoData:'scadenza',giorni:4,prezzoKg:'',prezzoPezzo:'',tipoPrezzo:'kg',pezzature:[],mostraPrezzo:false,deleted:false,linea:'standard',categoria:'',fraseFronte:''}; data.prodotti.push(p); r.etichetta=id; touch(r); commit(); }
+    else { const id='cuc'+t.toString(36); const auto=ing===etiTesto(r).txt; p={id,updatedAt:t,ingAt:t,fonte:auto?'cucina':'',ricetta:auto?r.id:'',updatedBy:'App Cucina',nome,sottotitolo:'',ingredienti:ing,tracce:[...((data.settings&&data.settings.tracceLab)||[])],tracceExtra:'',conservazione:'cs1',diciture:'',tipoData:'scadenza',giorni:4,prezzoKg:'',prezzoPezzo:'',tipoPrezzo:'kg',pezzature:[],mostraPrezzo:false,deleted:false,linea:'standard',categoria:'',fraseFronte:''}; data.prodotti.push(p); r.etichetta=id; touch(r); commit(); }
     const w=await ghWriteJSON(repo,'archivio.json',data,sha,'Etichette: '+nome+' da app Cucina');
     if(w.ok){ ETI=data; closeDlg(); render(); toast('Etichetta salvata: controllala nell\'app etichette (conservazione, giorni, tracce)'); return; }
     if(w.status!==409&&w.status!==422) return alert('Non salvata: '+ghErr(w));
