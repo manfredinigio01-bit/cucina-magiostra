@@ -90,7 +90,7 @@ async function start(){
   $('#lock').classList.add('hidden'); $('#hdr').classList.remove('hidden'); $('#main').classList.remove('hidden');
   armLock(); render(); setStatus('Sincronizzo…');
   await sync(); loadEti().then(()=>{ etiAvvisoNuove(); etiModAvviso(); if(!EDIT) render(); });
-  setInterval(()=>{ if(KEY&&!EDIT) sync(); },30000);
+  setInterval(()=>{ if(KEY) sync(); },30000); // anche durante una modifica: la schermata non si ridisegna, e al salvataggio si uniscono le modifiche fatte altrove
   addEventListener('online',()=>sync());
   dirInit();
 }
