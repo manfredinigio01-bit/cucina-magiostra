@@ -29,6 +29,7 @@ Storico completo di versioni, verifiche e dettagli: `STORIA.md` (aprirlo solo se
 
 ## Dati
 - Repo PRIVATO `manfredinigio01-bit/magiostra-cucina-dati`, file `ricettario.json` (parametri, ingredienti con storico, packaging, ricette, archivio piatti, stagionalità, mappaFatture, fornitori, importati). Lo legge anche l'app Preventivi (solo lettura).
+- Le date (`updatedAt`) passano da `dataMod()`, MAI da `nn(x,0)`: il suo limite di 1e9 le schiacciava tutte (corretto nella 1.7.4). `ghReadJSON` usa l'ETag (304 = non cambiato). Ricetta aperta: `EDIT_BASE` + `unisciModifica()`.
 - `sanitize()` su tutto ciò che si carica: ogni campo nuovo va aggiunto lì. Unione per `updatedAt` (monotono, `touch()`); a parità vince l'archivio online. Eliminazioni = `deleted:true`.
 - Claude può modificare `ricettario.json` direttamente (es. prezzi da fatture PDF): alzare `updatedAt` degli elementi toccati.
 - Sicurezza: password all'apertura, token e copia locale cifrati AES-GCM 256 (PBKDF2-SHA256 600.000), blocco dopo 30 minuti, ritardo crescente dopo 3 password sbagliate. Rifiuta archivi pubblici. "Ricorda questo computer per 30 giorni": da NON attivare sui PC del negozio.
@@ -48,7 +49,7 @@ Storico completo di versioni, verifiche e dettagli: `STORIA.md` (aprirlo solo se
 - Regola concordata: ogni informazione ha un solo padrone. L'app Etichette comanda su nome, prezzo, peso, conservazione, diciture; la Cucina su dosi, costi e (solo etichette automatiche) testo ingredienti. Le Etichette NON accedono al ricettario: il collegamento etichetta↔ricetta si fa solo dalla Cucina.
 - `ricetta.etichetta` = id prodotto in `etichette-magiostra-dati/archivio.json`, scrittura con merge su sha. `etiTesto(r)`: ingredienti in ordine di peso; base → "nome (suoi ingredienti)"; composto → "nome (composizione)"; surgelato → "nome*".
 - Etichette automatiche (`fonte:'cucina'` + `ricetta`): `etiAuto()` riscrive i testi cambiati in un solo commit, solo per scelta esplicita di Giovanni ("Rendi automatica…"). Un prodotto collegato a più ricette non può essere automatico. Scrive `ingAt` e `updatedBy` 'App Cucina (automatico)': le modifiche con quel nome sono escluse dalla card "Modifiche nelle Etichette", non cambiarlo. In prova non scrive.
-- Allergeni: `allergeniK` (14 chiavi, le stesse dell'app Etichette) + `allergeniOk` (conferma). `allerAuto(r)` PROPONE, non decide. `parametri.allergeniLab` = allergeni presenti in laboratorio (nota tracce). Li legge anche l'app Preventivi.
+- Allergeni: `allergeniK` (14 chiavi, le stesse dell'app Etichette) + `allergeniOk` (conferma) + `allergeniNo` (proposti e non spuntati: non si avvisa più). `allerAuto(r)` PROPONE, non decide. `parametri.allergeniLab` = allergeni presenti in laboratorio (nota tracce). Li legge anche l'app Preventivi.
 
 ## Stampa e grafica
 - Schede ricetta in `stampa.js` (`schedaRicetta`), stile del foglio "Amaretti secchi vegani" scelto da Giovanni; stili in `@media print` sotto `.scheda`.

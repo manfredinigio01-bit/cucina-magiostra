@@ -17,6 +17,16 @@ function dosiStrane(r){
   if(con.every(piccola)) return [];
   return con.filter(x=>piccola(x)&&kg(x)>tot*.05).map(x=>`${x.nome}: ${fmt(kg(x),4)} kg su ${fmt(tot)} kg in tutto`);
 }
+// Mentre la ricetta era aperta può essere cambiata altrove (altro computer, Claude): i campi che qui non hai toccato
+// prendono il valore più recente; quelli cambiati da tutte e due le parti restano come li hai scritti tu.
+let EDIT_BASE=null;
+const EDIT_NOMI={righe:'ingredienti e dosi',procedimento:'procedimento',note:'note',prezzoBanco:'prezzo al banco',nome:'nome',tProd:'tempi',tCott:'cottura',lotto:'lotto',confezione:'pezzatura'};
+function unisciModifica(r,base,ora){
+  const uguali=(a,b)=>JSON.stringify(a??'')===JSON.stringify(b??''), doppi=[];
+  for(const k of Object.keys(ora)){ if(k==='updatedAt'||k==='deleted'||k==='id'||uguali(ora[k],base[k])) continue;
+    if(uguali(r[k],base[k])) r[k]=ora[k]; else if(!uguali(r[k],ora[k])) doppi.push(EDIT_NOMI[k]||k); }
+  return doppi;
+}
 function saveRecipe(){
   readEdit(); const r=EDIT; r.nome=r.nome.trim(); if(!r.nome) return alert('Scrivi il nome della ricetta.');
   if(ricette().some(x=>x.id!==r.id&&x.nome.toLowerCase()===r.nome.toLowerCase())) return alert('Esiste già una ricetta con questo nome.');
@@ -24,9 +34,11 @@ function saveRecipe(){
   if(miss.length&&!confirm('Questi ingredienti non sono nell\'elenco e non avranno un costo:\n'+miss.join(', ')+'\n\nSalvo lo stesso?')) return;
   const strane=dosiStrane(r); if(strane.length&&!confirm('Controlla queste dosi, sembrano troppo alte:\n'+strane.join('\n')+'\n\nLe dosi vanno in kg (10 g = 0,01) oppure scritte come "10 g".\n\nSalvo lo stesso?')) return;
   r.righe=r.righe.filter(x=>x.nome||x.dose!=null);
-  const isNew=r._new; delete r._new; touch(r);
+  const isNew=r._new; delete r._new;
+  const ora=getR(r.id), doppi=!isNew&&ora&&EDIT_BASE&&EDIT_BASE.id===r.id?unisciModifica(r,EDIT_BASE,ora):[];
+  if(ora) r.updatedAt=Math.max(r.updatedAt||0,ora.updatedAt||0); touch(r);
   if(isNew) S.ricette.push(r); else { const k=S.ricette.findIndex(x=>x.id===r.id); S.ricette[k]=r; }
-  EDIT=null; SEL=r.id; commit(); render(); toast('Ricetta salvata');
+  EDIT=null; SEL=r.id; commit(); render(); toast(doppi.length?'Ricetta salvata. Era cambiata anche altrove ('+doppi.join(', ')+'): vale quello che hai scritto tu':'Ricetta salvata',doppi.length?9000:2200);
 }
 async function pwDialog(){
   dialog('Cambia password',`<label class="f">Password attuale<input class="i" type="password" id="pwo" autocomplete="current-password"></label><label class="f">Nuova password (almeno 10 caratteri)<input class="i" type="password" id="pwn1" autocomplete="new-password"></label><label class="f">Ripeti la nuova<input class="i" type="password" id="pwn2" autocomplete="new-password"></label><div id="pwmsg"></div>`,[['Annulla','dlgclose'],['Cambia','pwsave','p']]);
@@ -42,8 +54,9 @@ async function pwSave(){
 
 document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-tab],[data-act],[data-ric],[data-ing],[data-filt],[data-go]'); if(!t) return;
+  if((t.dataset.tab||t.dataset.go!==undefined)&&EDIT&&!confirm('Esci dalla modifica senza salvare?')) return;
   if(t.dataset.tab){ TAB=t.dataset.tab; Q=''; EDIT=null; render.newTab=true; render(); scrollTo(0,0); return; }
-  if(t.dataset.go!==undefined){ const [tab,f]=t.dataset.go.split(':'); TAB=tab; Q=''; FILT[tab==='ricette'?'ric':'ing']=f||''; render.newTab=true; render(); scrollTo(0,0); return; }
+  if(t.dataset.go!==undefined){ const [tab,f]=t.dataset.go.split(':'); EDIT=null; TAB=tab; Q=''; FILT[tab==='ricette'?'ric':'ing']=f||''; render.newTab=true; render(); scrollTo(0,0); return; }
   if(t.dataset.filt!==undefined){ const [k,...v]=t.dataset.filt.split(':'); FILT[k]=v.join(':'); render(); return; }
   if(t.dataset.ric&&!t.dataset.act){ if(EDIT&&!confirm('Esci dalla modifica senza salvare?')) return; EDIT=null; TAB='ricette'; SEL=t.dataset.ric; MOLT={d:null,kg:null,tp:null,tc:null}; render(); if(innerWidth<860) document.querySelector('.split>div:last-child')?.scrollIntoView({behavior:'smooth'}); return; }
   if(t.dataset.ing&&!t.dataset.act){ ingDialog(t.dataset.ing); return; }
@@ -59,7 +72,7 @@ document.addEventListener('click',async e=>{
     case 'aggiorna': if('serviceWorker' in navigator){ const rg=await navigator.serviceWorker.getRegistration(); if(rg) await rg.update(); } location.reload(); return;
     case 'dlgclose': return closeDlg();
     case 'nuovaric': EDIT=newRecipe(); SEL=EDIT.id; TAB='ricette'; render(); return scrollEdit();
-    case 'modric': EDIT=JSON.parse(JSON.stringify(getR(SEL))); return render();
+    case 'modric': EDIT=JSON.parse(JSON.stringify(getR(SEL))); EDIT_BASE=JSON.parse(JSON.stringify(EDIT)); return render();
     case 'annullaric': EDIT=null; if(!getR(SEL)) SEL=null; return render();
     case 'salvaric': return saveRecipe();
     case 'addriga': readEdit(); EDIT.righe.push({ing:null,ric:null,nome:'',dose:null,doseTesto:'',flag:''}); render(); { const ins=document.querySelectorAll('[data-f="nome"]'); ins[ins.length-1]?.focus(); } return;

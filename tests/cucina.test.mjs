@@ -200,6 +200,75 @@ test('unione: vince la modifica più recente; a parità vince l\'archivio online
   assert.deepEqual(r, [1, 4]);
 });
 
+// GitHub finto per la Cucina: ricettario + etichette in memoria, con ETag come quello vero
+async function cucinaCollegata(ric, eti) {
+  const a = await apriApp(browser, server.url); const pg = a.pagina;
+  const st = { ric: JSON.stringify(ric), eti: JSON.stringify(eti || { settings: {}, prodotti: [] }), n: 1, put: [], corpi: 0, non304: 0 };
+  await pg.unroute('https://api.github.com/**');
+  await pg.route('https://api.github.com/**', async (r) => {
+    const q = r.request(), k = /ricettario/.test(q.url()) ? 'ric' : 'eti';
+    if (q.method() === 'PUT') { st[k] = Buffer.from(JSON.parse(q.postData()).content, 'base64').toString(); st.n++; st.put.push(k); return r.fulfill({ json: { content: { sha: 's' + st.n } }, headers: { 'Access-Control-Allow-Origin': '*' } }); }
+    const etag = '"' + k + st.n + '"', h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'ETag', ETag: etag };
+    if (q.headers()['if-none-match'] === etag) { st.non304++; return r.fulfill({ status: 304, headers: h }); }
+    st.corpi++; return r.fulfill({ json: { sha: 's' + st.n, content: Buffer.from(st[k]).toString('base64') }, headers: h });
+  });
+  await pg.evaluate(async () => { CFG = { repo: 'utente/archivio', token: 'x', nome: 'test' }; KEY = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); S = emptyData(); reindex(); document.getElementById('main')?.classList.remove('hidden'); await sync(); });
+  return { a, pg, st };
+}
+const daVersione = async (t, v) => { const x = await app.pagina.evaluate(() => APP_VERSION); if (x.localeCompare(v, undefined, { numeric: true }) < 0) { t.skip('versione ' + x); return false; } return true; };
+
+test('dalla 1.7.4: le date vere delle modifiche restano, vince la più recente e non si riscrive senza motivo', async (t) => {
+  if (!(await daVersione(t, '1.7.4'))) return;
+  const ora = 1798000000000, d = JSON.parse(JSON.stringify(dati)); d.ingredienti[0].updatedAt = ora; d.ingredienti[0].prezzo = 5;
+  const { a, pg, st } = await cucinaCollegata(d); const id = d.ingredienti[0].id;
+  assert.equal(await pg.evaluate((id) => getI(id).updatedAt, id), ora, 'data schiacciata');
+  // modifica dall'app, poi una più recente fatta altrove: deve vincere quella
+  if (process.env.APP_DIR !== 'prova') {
+    await pg.evaluate(async (id) => { getI(id).prezzo = 6; touch(getI(id)); await sync(); }, id);
+    assert.equal(st.put.length, 1); await pg.evaluate(() => sync()); await pg.evaluate(() => sync()); assert.equal(st.put.length, 1, 'riscrive l\'archivio uguale');
+  } else await pg.evaluate((id) => { getI(id).prezzo = 6; touch(getI(id)); }, id);
+  const x = JSON.parse(st.ric), i = x.ingredienti.find((y) => y.id === id); i.prezzo = 7; i.updatedAt = Date.now() + 5000; st.ric = JSON.stringify(x); st.n++;
+  await pg.evaluate(() => sync()); assert.equal(await pg.evaluate((id) => getI(id).prezzo, id), 7, 'la modifica più recente fatta altrove è andata persa');
+  // modifica senza rete, app chiusa e riaperta: la modifica resta
+  const r = await pg.evaluate(async (id) => { getI(id).prezzo = 8; getI(id).updatedAt = Date.now() + 9000; await saveLocal(); S = sanitize(await unseal(KEY, await kvGet('cache'))); reindex(); await sync(); return getI(id).prezzo; }, id);
+  assert.equal(r, 8, 'modifica fatta senza rete persa alla riapertura');
+  await a.ctx.close();
+});
+
+test('dalla 1.7.4: se online non è cambiato niente il ricettario non si riscarica', async (t) => {
+  if (!(await daVersione(t, '1.7.4'))) return;
+  const { a, pg, st } = await cucinaCollegata(dati);
+  await pg.evaluate(() => sync()); const prima = st.corpi; // il primo giro può sistemare l'archivio di prova
+  await pg.evaluate(async () => { await sync(); await sync(); });
+  assert.equal(st.corpi, prima, 'riscaricato senza motivo'); assert.ok(st.non304 >= 2, 'niente risposta 304');
+  assert.ok(await pg.evaluate(() => S.ricette.length) > 0); await a.ctx.close();
+});
+
+test('dalla 1.7.4: salvare una ricetta aperta da tempo non cancella le modifiche fatte altrove', async (t) => {
+  if (!(await daVersione(t, '1.7.4'))) return;
+  const { a, pg, st } = await cucinaCollegata(dati);
+  await pg.evaluate(() => { TAB = 'ricette'; SEL = 'r-base'; EDIT = JSON.parse(JSON.stringify(getR(SEL))); EDIT_BASE = JSON.parse(JSON.stringify(EDIT)); render(); });
+  const x = JSON.parse(st.ric), r = x.ricette.find((y) => y.id === 'r-base'); r.allergeniK = ['glutine']; r.allergeniOk = 5; r.note = 'nota di Claude'; r.updatedAt = Date.now() + 1000; st.ric = JSON.stringify(x); st.n++;
+  const f = await pg.evaluate(async () => { await sync(); document.querySelector('[data-n=prezzoBanco]').value = '2,5'; saveRecipe(); const r = getR('r-base'); return [r.prezzoBanco, r.note, r.allergeniK, r.righe.length, r.updatedAt]; });
+  assert.deepEqual(f.slice(0, 4), [2.5, 'nota di Claude', ['glutine'], dati.ricette.find((y) => y.id === 'r-base').righe.length]);
+  assert.ok(f[4] > r.updatedAt); await a.ctx.close();
+});
+
+test('dalla 1.7.4: allergene non spuntato alla conferma = già valutato; uno nuovo fa scattare l\'avviso', async (t) => {
+  if (!(await daVersione(t, '1.7.4'))) return;
+  const r = await app.pagina.evaluate(() => { const r = JSON.parse(JSON.stringify(getR('r-base'))); r.id = 'r-tmp';
+    r.righe.push({ ing: null, ric: null, nome: 'Aceto di vino', dose: 1, doseTesto: '', flag: '' }); r.allergeniK = ['glutine']; r.allergeniOk = 1; const a = allerNuovi(r);
+    r.allergeniNo = ['solfiti']; const b = allerNuovi(r); r.righe.push({ ing: null, ric: null, nome: 'Sedano', dose: 1, doseTesto: '', flag: '' }); return [a, b, allerNuovi(r), sanitize({ ricette: [r] }).ricette[0].allergeniNo]; });
+  assert.deepEqual(r, [['solfiti'], [], ['sedano'], ['solfiti']]);
+});
+
+test('dalla 1.7.4: un\'etichetta creata dalla Cucina parte con le tracce del laboratorio', async (t) => {
+  if (!(await daVersione(t, '1.7.4'))) return;
+  const { a, pg } = await cucinaCollegata(dati, { settings: { tracceLab: ['soia', 'sesamo'] }, prodotti: [] });
+  const tr = await pg.evaluate(async () => { await loadEti(); const r = getR('r-base'); SEL = r.id; r.etichetta = ''; await etiWrite(r); await etiSave(r); return ETI.prodotti[0].tracce; });
+  assert.deepEqual(tr, ['soia', 'sesamo']); await a.ctx.close();
+});
+
 test('impronta del food cost invariata (protegge dalle modifiche involontarie)', async () => {
   const impronta = await app.pagina.evaluate(() => Object.fromEntries(S.ricette.map((r) => {
     const c = calc(r); return [r.id, JSON.stringify({ stato: c.stato, ckg: c.ckg, tot: c.tot, pkg: c.pkg, conf: c.conf, pconf: c.pconf, banco: c.banco })];
